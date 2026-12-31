@@ -2,8 +2,9 @@
 
 HAProxy Toolkit is a plugin for IntelliJ IDEA and the other JetBrains IDEs (2024.3 and newer) that
 gives `haproxy.cfg` files the support the IDE gives to code: highlighting, completion, navigation,
-quick documentation, reformatting and fourteen inspections with quick-fixes. It needs no HAProxy
-installation, makes no network connections and works offline.
+quick documentation, reformatting, fourteen inspections with quick-fixes, a routing view and a request
+simulator. It makes no network connections and works offline. HAProxy itself is only needed for
+[Check with HAProxy](#check-with-haproxy).
 
 - Marketplace page: https://plugins.jetbrains.com/plugin/35928-haproxy-toolkit
 - Issues and feature requests: https://github.com/productionwebvn-ctrl/haproxy-toolkit/issues
@@ -56,6 +57,73 @@ up in the current file first and then in the other HAProxy files of the project,
 split over several files (for example `haproxy/conf.d/*.cfg`) is supported. ACLs are local to their
 section, as in HAProxy itself.
 
+## Tools
+
+The **HAProxy Toolkit** submenu is in the context menu of the editor and of the Project view, and in the
+*Tools* menu, whenever an HAProxy configuration is open or selected. The results are shown in the
+**HAProxy** tool window at the bottom. In its trees, one click shows the line of a node in the editor;
+`Enter` or a double click also moves the focus there.
+
+### Check with HAProxy
+
+Runs `haproxy -c -f <file>` with the HAProxy installed on your computer: the same check you would run
+before a reload. Messages are listed in the *Check* tab and underlined in the editor until you
+change the file. Messages that name a section but no line are shown on the section header.
+
+- **It checks for this computer**: users, groups, certificates and other files named in the configuration
+  must exist here, or HAProxy reports them as errors although they may be fine on the server. The
+  *Check* tab says so when it sees such messages.
+- **When it runs**: only when you choose it. There is no automatic mode.
+- **The program** is looked up on `PATH` and in the usual folders, or set in
+  *Settings | Languages & Frameworks | HAProxy*. The path is stored on your computer and not in the
+  project, so a shared project cannot make your IDE run another program.
+- **Unsaved changes are saved first**, because HAProxy reads the file from disk. The plugin does not write
+  a temporary copy next to the file: a running HAProxy that is pointed at the folder would load it too.
+- **Trusted projects only**. HAProxy runs the Lua files that a configuration loads even when it only
+  checks it, so do not check configurations you do not trust.
+- The working directory is the folder of the file. The check stops after 30 seconds, for example when
+  HAProxy waits for a name server, and can be cancelled in the status bar.
+- **One file is checked**, on its own. Part of a split configuration may be reported as incomplete.
+  Certificates, user names and included files must exist on your computer, or HAProxy reports them.
+
+### Routing view
+
+The *Routing* tab shows the file in the editor as a tree: frontend or listen section → condition, with
+the ACLs it uses → backend → servers. It is refreshed shortly after you stop typing. A rule that names a
+missing backend is red; a name built at run time (`%[…]`) is marked as such; backends that no
+rule in the file names are listed at the end.
+
+### Request simulator
+
+In the *Simulator* tab choose the frontend, enter a method, host, path (or paste a full URL) and any
+headers, and press *Simulate*. The result is the backend and the list of rules in the order HAProxy runs
+them, each with the reason why it applies or does not. The result is updated when you edit the file.
+
+**Evaluated**: `path`, `pathq`, `hdr(name)` and `req.hdr(name)`, `method`, `ssl_fc`; the variants
+`_beg`, `_end`, `_sub`, `_dir`, `_dom`, `_reg` of `path` and `hdr`, and the same with `-m`; `-m found`;
+`-i`; the `lower` and `upper` converters; `METH_…`, `TRUE` and `FALSE`; named and anonymous ACLs, several
+`acl` lines with one name, `!`, `or`, `||`, `if` and `unless`.
+
+**Everything else is reported as "cannot evaluate"**, for example `src`, stick tables, variables, values
+in files, other converters, or environment variables. The simulator then lists what may happen
+instead of one answer. The same goes for lines inside `.if` blocks, and for conditions on a path,
+method or header that an earlier `http-request` rule may have rewritten.
+
+`http-request` and `redirect` rules that end the request before a backend is chosen (`deny`, `redirect`,
+`return` …), `monitor-uri`, the statistics address and unconditional `tcp-request` rejections are taken
+into account. The simulation ends when the backend is chosen: the rules of the backend are not
+run. Headers you did not enter count as absent. Regular expressions are run by Java; syntax known to
+differ from PCRE is reported as not evaluated, and an HAProxy built without PCRE may still behave
+differently.
+
+### Compare configurations
+
+Select two configurations in the Project view and choose *Compare Configurations…*; with one file, you are
+asked for the older one. The *Compare* tab lists added, removed and changed sections, servers, settings
+and rules, and rules whose order changed. Comments, blank lines, indentation, quoting style, the order of
+sections and the order of lines where it normally does not matter (including `server` and `acl` lines) are
+ignored. A renamed section is shown as one removed and one added.
+
 ## Inspections
 
 All inspections are in the **HAProxy** group of *Settings | Editor | Inspections*, where the
@@ -74,7 +142,7 @@ severity of each one can be changed or the inspection disabled. Quick-fixes are 
 | Directive removed from HAProxy | Warning | Directives that old releases accepted and current ones reject (`reqrep`, `rspadd`, `block`, `contimeout`, `nbproc`, `bind-process`, `option forceclose`, `option http-tunnel` …), with what to use instead. | *Replace with '…'* where the replacement is a rename (`contimeout`, `clitimeout`, `srvtimeout`, `redispatch`) |
 | Missing timeouts | Warning | A frontend without `timeout client`, or a backend without `timeout connect` and `timeout server`, taking inherited `defaults` into account. Nothing is reported when the defaults may come from another file. | *Add timeout …* inserts the missing lines |
 | Unused ACL | Warning | An ACL declared but never used in a condition of its section. | *Remove unused ACL '…'* |
-| Rule written after a later stage | Warning | A rule placed below a rule of a later processing stage. HAProxy runs `tcp-request connection`, then `tcp-request session`, `tcp-request content`, `http-request`, `redirect`, `use_backend` and `use-server` in that order, whatever the file order. | — |
+| Rule written after a later stage | Warning | A rule placed below a rule of a later processing stage. HAProxy runs `tcp-request connection`, then `tcp-request session`, `tcp-request content`, `http-request`, `redirect`, `use_backend` and `use-server` in that order, whatever the file order. | *Move rule to where HAProxy runs it*, offered only when the move cannot change the behaviour |
 | Timeout without a unit | Warning | A timeout given as a bare number below 100, such as `timeout client 30`, which HAProxy reads as milliseconds. | *Change to '30s'* / *Change to '30ms'* |
 | HTTP setting in a TCP proxy | Warning | HTTP-only lines (`http-request` rules, `redirect`, `option httplog` …) in a frontend or backend that runs in TCP mode. When nothing sets the mode, HAProxy uses TCP. Not reported when the defaults may come from another file, or for a TCP frontend that can be upgraded to HTTP. | — |
 | Unused backend | Weak warning | A backend that no `use_backend` / `default_backend` rule, stick-table reference or sample expression in the file mentions. Files that contain only backends are skipped, and so are configurations that choose the backend at run time with an expression. | — |
@@ -86,8 +154,12 @@ keyword are generated from the official HAProxy configuration manuals, currently
 
 ## Settings
 
-*Settings | Languages & Frameworks | HAProxy* has one option, **Target HAProxy version**. It is
-stored per project (in `.idea/haproxy.xml`).
+*Settings | Languages & Frameworks | HAProxy* has two options.
+
+**HAProxy program** is the path used by [Check with HAProxy](#check-with-haproxy). Leave it empty to
+find the program on `PATH`. It is stored on your computer, for all projects.
+
+**Target HAProxy version** is stored per project (in `.idea/haproxy.xml`):
 
 - **Newest (no version check)** — the default. Every keyword of the newest manual is accepted.
 - **3.5, 3.4, 3.3, 3.2, 3.1, 3.0, 2.8, 2.6, 2.4** — the release your servers run. Every section,
@@ -158,5 +230,7 @@ also open an issue with the keyword and the HAProxy release, so that it can be a
 ## Privacy
 
 The plugin reads only the files you open and the HAProxy files of the project for name lookup. It
-has no telemetry and makes no network requests; the only external action is the browser page
-opened when you click *Report to HAProxy Toolkit (GitHub)* or a manual link in quick documentation.
+has no telemetry and makes no network requests. Its only external actions are the browser page
+opened when you click *Report to HAProxy Toolkit (GitHub)* or a manual link in quick documentation, and
+the HAProxy program on your computer, started when you choose *Check with HAProxy*. HAProxy itself may
+ask your name server for the addresses of servers in the configuration.
