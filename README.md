@@ -15,7 +15,7 @@ Problems HAProxy would only report at start-up, or never:
 
 | Inspection | What it reports | Quick-fix |
 |---|---|---|
-| Rule order | A rule written below a rule of a later stage. HAProxy runs `tcp-request connection`, then `tcp-request session`, `tcp-request content`, `http-request`, `redirect`, `use_backend`, `use-server`, whatever the file order. | – |
+| Rule order | A rule written below a rule of a later stage. HAProxy runs `tcp-request connection`, then `tcp-request session`, `tcp-request content`, `http-request`, `redirect`, `use_backend`, `use-server`, whatever the file order. | Move the rule, when that is safe (1.3.0) |
 | Timeout without a unit | `timeout client 30` means 30 milliseconds. Values below 100 are reported, the same limit HAProxy uses for its own warning. | Add a unit (`30s`) |
 | Missing timeouts | A frontend without `timeout client`, or a backend without `timeout connect` and `timeout server`, with inherited `defaults` taken into account. | Add the timeouts |
 | HTTP rules in a TCP proxy | `http-request`, `redirect`, `option httplog` and similar lines in a section that runs in TCP mode (explicitly or by default). | – |
@@ -28,6 +28,15 @@ Problems HAProxy would only report at start-up, or never:
 | Duplicate section / server | Two sections of the same kind with one name (a `listen` clashes with both frontends and backends); server names repeated inside one proxy. | – |
 | Removed directive | `reqrep`, `block`, `contimeout`, `nbproc` and other directives that current releases reject, with the replacement. | Rename where it is a plain rename |
 | Target version | Sections, keywords, actions, options, fetches and converters newer than the HAProxy release chosen in *Settings → Languages & Frameworks → HAProxy*. Default *Newest* reports nothing. | – |
+
+## Where a request goes (1.3.0)
+
+All of these are in the *HAProxy Toolkit* submenu of the editor, Project view and *Tools* menus.
+
+- **Routing view**: a tree of frontends, conditions with their ACLs, backends and servers. Missing backends are marked. Click a node to go to its line.
+- **Request simulator**: enter a method, host, path and headers and see which backend is chosen and why each earlier rule was not. Conditions that depend on more than the request (`src`, stick tables, map files, Lua) are shown as "cannot evaluate", never guessed.
+- **Compare Configurations**: two files compared by meaning: added, removed and changed sections, servers, settings and rules, and rules whose order changed.
+- **Check with HAProxy**: runs `haproxy -c -f` with the HAProxy installed on your computer and shows its messages on the lines they belong to. Only when you choose it, only in trusted projects. Tested with HAProxy 3.5.2.
 
 ## Editing help
 
